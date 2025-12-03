@@ -46,4 +46,4 @@ make test
 make debug
 ```
 
-The test script runs multiple test cases with different vector sizes and outputs a JSON summary with passed tests, total tests, and execution times.
+The test script runs multiple test cases with different vector sizes and outputs a summary with passed tests, total tests, and execution times.

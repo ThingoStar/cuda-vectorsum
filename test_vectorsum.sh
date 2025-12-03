@@ -34,6 +34,7 @@ set -o pipefail
 
 # Verify Makefile (Hash injected by generator)
 check_file "Makefile" "e97eee5d539838480a3ebf8ede1b309ad9579d51474cc9c74d50682fcb8e0b94" || { echo "Makefile verification failed."; exit 1; }
+check_file "vectorsum-cuda.cu" "48ce05b0482af9f4c28af254b075cc3530c53db51d9c16a740f660bb5bb54507"
 
 total_tests=${#input_sizes[@]}
 passed_tests=0
