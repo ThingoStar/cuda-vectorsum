@@ -114,48 +114,53 @@ void cudaDeviceInfo()
 }
 //==============================================================
 
-// on 3080 1536
-#define BLOCK_SIZE 512
+// on 3080, max threads x sm 1536
+// on a100, max threads x sm 2048
+#define BLOCK_SIZE 1024
 
-__device__ int getThreadID()
-{
-    return ( blockIdx.z * gridDim.x * gridDim.y + 
-        blockIdx.y *gridDim.x + 
-        blockIdx.x ) *  blockDim.x * blockDim.y * blockDim.z + 
-        threadIdx.z * blockDim.x * blockDim.y + 
-        threadIdx.y * blockDim.x +
-        threadIdx. x;
-}
+//#include <cuda_profiler_api.h>
 
-__global__ void cuda_sum( float* __restrict__ A, const float* __restrict__ B, int N )
+__global__ void cuda_sum( float4* __restrict__ A, const float4* __restrict__ B, int N )
 {
     int tid = BLOCK_SIZE * blockIdx.x + threadIdx.x;
 
-    if (tid < N) A[tid] += B[tid];
+    if ( tid < N )
+    {
+        A[tid].w += B[tid].w;
+        A[tid].x += B[tid].x;
+        A[tid].y += B[tid].y;
+        A[tid].z += B[tid].z;
+    }
 
 }
 
 void vector_sum(float* A, float* B, float* C, int N)  
 {
+    //cudaProfilerStart();
 
-    int blocks = (N + BLOCK_SIZE - 1) / BLOCK_SIZE;
+    //cudaHostRegister( A, N*sizeof(float), cudaHostRegisterDefault);
+    //cudaHostRegister( B, N*sizeof(float), cudaHostRegisterDefault);
+    cudaHostRegister( C, N*sizeof(float), cudaHostRegisterDefault);
 
-    float *Ac; 
-    float *Bc;
+    int N4 = ( N + 3 ) / 4;
+    int blocks = (N4 + BLOCK_SIZE - 1) / BLOCK_SIZE;
 
-    cudaMalloc( &Ac, N*sizeof(float) );
-    cudaMalloc( &Bc, N*sizeof(float) );
+    float4 *Ac, *Bc;
 
-    cudaMemcpy( Ac, A, N*sizeof(float), cudaMemcpyHostToDevice );
-    cudaMemcpy( Bc, B, N*sizeof(float), cudaMemcpyHostToDevice );
+    cudaMalloc( &Ac, N4*sizeof(float4) );
+    cudaMalloc( &Bc, N4*sizeof(float4) );
 
-    cuda_sum <<< blocks , BLOCK_SIZE >>> ( Ac, Bc, N );
+    cudaStream_t stream;
+    cudaStreamCreate( &stream );
 
-    cudaDeviceSynchronize();
+    cudaMemcpyAsync( Ac, A, N*sizeof(float), cudaMemcpyHostToDevice, stream );
+    cudaMemcpyAsync( Bc, B, N*sizeof(float), cudaMemcpyHostToDevice, stream );
 
-    cudaMemcpy( C, Ac, N*sizeof(float), cudaMemcpyDeviceToHost );
+    cuda_sum <<< blocks , BLOCK_SIZE, 0, stream >>> ( Ac, Bc, N4 );
 
-    //cudaFree( Ac );
-    //cudaFree( Bc );
+    cudaMemcpyAsync( C, Ac, N*sizeof(float), cudaMemcpyDeviceToHost, stream );
 
+    cudaStreamSynchronize( stream );
+
+    //cudaProfilerStop();
 }
